@@ -25,18 +25,31 @@ const calculateCommission = (omset: number, rules: CommissionRule[]): number => 
 };
 
 export const HostCard: React.FC<HostCardProps> = ({ host, commissionRules, onManageSales }) => {
-  const { totalOmset, totalCommission } = useMemo(() => {
+  
+  const { monthlyOmset, monthlyCommission, currentTarget } = useMemo(() => {
+    const now = new Date();
+    const currentYear = now.getFullYear();
+    const currentMonth = now.getMonth() + 1;
+    
+    const target = host.monthlyTargets.find(t => t.year === currentYear && t.month === currentMonth) || null;
+
+    const currentMonthSales = host.salesHistory.filter(sale => {
+      const saleDate = new Date(sale.date);
+      return saleDate.getFullYear() === currentYear && saleDate.getMonth() + 1 === currentMonth;
+    });
+
     let omset = 0;
     let commission = 0;
-    host.salesHistory.forEach(sale => {
+    currentMonthSales.forEach(sale => {
       const saleOmset = sale.endRevenue - sale.startRevenue;
       omset += saleOmset;
       commission += calculateCommission(saleOmset, commissionRules);
     });
-    return { totalOmset: omset, totalCommission: commission };
-  }, [host.salesHistory, commissionRules]);
+    
+    return { monthlyOmset: omset, monthlyCommission: commission, currentTarget: target };
+  }, [host.salesHistory, host.monthlyTargets, commissionRules]);
 
-  const progress = host.target > 0 ? (totalOmset / host.target) * 100 : 0;
+  const progress = currentTarget && currentTarget.target > 0 ? (monthlyOmset / currentTarget.target) * 100 : 0;
   
   return (
     <div className="bg-gray-800 rounded-lg shadow-xl flex flex-col transition hover:ring-2 hover:ring-indigo-500">
@@ -45,23 +58,27 @@ export const HostCard: React.FC<HostCardProps> = ({ host, commissionRules, onMan
             <div>
               <h3 className="text-2xl font-bold text-white">{host.name}</h3>
               <p className="text-sm text-gray-400">{host.accountName}</p>
-              <p className="text-sm text-indigo-400 mt-1">Target: {formatCurrency(host.target)}</p>
+              {currentTarget ? (
+                <p className="text-sm text-indigo-400 mt-1">Target Bulan Ini: {formatCurrency(currentTarget.target)}</p>
+              ) : (
+                <p className="text-sm text-yellow-500 mt-1">Target bulan ini belum diatur.</p>
+              )}
             </div>
         </div>
       
         <div className="mt-4">
-            <p className="text-sm text-gray-300 mb-1">Target Progress ({progress.toFixed(1)}%)</p>
+            <p className="text-sm text-gray-300 mb-1">Progress Bulan Ini ({progress.toFixed(1)}%)</p>
             <div className="w-full bg-gray-700 rounded-full h-2.5">
             <div className="bg-green-500 h-2.5 rounded-full" style={{ width: `${Math.min(progress, 100)}%` }}></div>
             </div>
             <div className="mt-4 grid grid-cols-2 gap-4 text-center">
                 <div>
-                    <p className="text-sm text-gray-400">Total Omset</p>
-                    <p className="text-lg font-semibold text-green-400">{formatCurrency(totalOmset)}</p>
+                    <p className="text-sm text-gray-400">Omset Bulan Ini</p>
+                    <p className="text-lg font-semibold text-green-400">{formatCurrency(monthlyOmset)}</p>
                 </div>
                 <div>
-                    <p className="text-sm text-gray-400">Total Commission</p>
-                    <p className="text-lg font-semibold text-yellow-400">{formatCurrency(totalCommission)}</p>
+                    <p className="text-sm text-gray-400">Komisi Bulan Ini</p>
+                    <p className="text-lg font-semibold text-yellow-400">{formatCurrency(monthlyCommission)}</p>
                 </div>
             </div>
         </div>

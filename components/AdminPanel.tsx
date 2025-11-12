@@ -3,7 +3,7 @@ import { Host, CommissionRule } from '../types';
 import { PlusIcon, TrashIcon } from './icons';
 
 interface AdminPanelProps {
-  addHost: (name: string, target: number, accountName: string) => void;
+  addHost: (name: string, accountName: string) => void;
   commissionRules: CommissionRule[];
   setCommissionRules: React.Dispatch<React.SetStateAction<CommissionRule[]>>;
 }
@@ -14,7 +14,6 @@ const formatCurrency = (amount: number) => {
 
 export const AdminPanel: React.FC<AdminPanelProps> = ({ addHost, commissionRules, setCommissionRules }) => {
   const [hostName, setHostName] = useState('');
-  const [hostTarget, setHostTarget] = useState('');
   const [hostAccountName, setHostAccountName] = useState('');
   
   const [newRuleThreshold, setNewRuleThreshold] = useState('');
@@ -22,10 +21,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ addHost, commissionRules
 
   const handleAddHost = (e: React.FormEvent) => {
     e.preventDefault();
-    if (hostName.trim() && hostTarget && hostAccountName.trim()) {
-      addHost(hostName.trim(), parseFloat(hostTarget), hostAccountName.trim());
+    if (hostName.trim() && hostAccountName.trim()) {
+      addHost(hostName.trim(), hostAccountName.trim());
       setHostName('');
-      setHostTarget('');
       setHostAccountName('');
     }
   };
@@ -78,18 +76,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ addHost, commissionRules
                 value={hostAccountName}
                 onChange={(e) => setHostAccountName(e.target.value)}
                 placeholder="e.g., @janedoe.shop"
-                className="mt-1 block w-full bg-gray-700 border border-gray-600 rounded-md shadow-sm py-2 px-3 text-white focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
-                required
-              />
-            </div>
-            <div>
-              <label htmlFor="hostTarget" className="block text-sm font-medium text-gray-300">Sales Target (IDR)</label>
-              <input
-                id="hostTarget"
-                type="number"
-                value={hostTarget}
-                onChange={(e) => setHostTarget(e.target.value)}
-                placeholder="e.g., 50000000"
                 className="mt-1 block w-full bg-gray-700 border border-gray-600 rounded-md shadow-sm py-2 px-3 text-white focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
                 required
               />

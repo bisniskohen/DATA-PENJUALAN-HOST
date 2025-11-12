@@ -9,11 +9,19 @@ export interface SalesData {
   date: string;
 }
 
+export interface MonthlyTarget {
+  id: string;
+  year: number;
+  month: number; // 1-12
+  target: number;
+  prizeDescription: string;
+}
+
 export interface Host {
   id:string;
   name: string;
   accountName: string;
-  target: number;
+  monthlyTargets: MonthlyTarget[];
   salesHistory: SalesData[];
 }
 

@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { AdminPanel } from './components/AdminPanel';
 import { HostCard } from './components/HostCard';
-import { Host, CommissionRule, SalesData } from './types';
+import { Host, CommissionRule, SalesData, MonthlyTarget } from './types';
 import { HostDetailPage } from './components/HostDetailPage';
+import { HostAdminPage } from './components/HostAdminPage';
 import { EditIcon, TrashIcon } from './components/icons';
 
 const SAMPLE_RULES: CommissionRule[] = [
@@ -16,19 +17,23 @@ const SAMPLE_HOSTS: Host[] = [
     id: 'host1',
     name: 'Alice',
     accountName: '@alice.shop',
-    target: 50000000,
+    monthlyTargets: [
+        { id: 't1', year: new Date().getFullYear(), month: new Date().getMonth() + 1, target: 50000000, prizeDescription: 'Bonus Rp 500,000' }
+    ],
     salesHistory: [
-      { id: 'sale1', startRevenue: 0, endRevenue: 12000000, duration: 4, session: 'Pagi', date: '2023-10-26' },
-      { id: 'sale2', startRevenue: 12000000, endRevenue: 30000000, duration: 5, session: 'Siang', date: '2023-10-26' },
+      { id: 'sale1', startRevenue: 0, endRevenue: 12000000, duration: 4, session: 'Pagi', date: new Date().toISOString().split('T')[0] },
+      { id: 'sale2', startRevenue: 12000000, endRevenue: 30000000, duration: 5, session: 'Siang', date: new Date().toISOString().split('T')[0] },
     ],
   },
   {
     id: 'host2',
     name: 'Bob',
     accountName: '@bob.store',
-    target: 75000000,
+    monthlyTargets: [
+        { id: 't2', year: new Date().getFullYear(), month: new Date().getMonth() + 1, target: 75000000, prizeDescription: 'New Smartphone' }
+    ],
     salesHistory: [
-        { id: 'sale3', startRevenue: 0, endRevenue: 45000000, duration: 6, session: 'Malam', date: '2023-10-25' },
+        { id: 'sale3', startRevenue: 0, endRevenue: 45000000, duration: 6, session: 'Malam', date: new Date(Date.now() - 86400000).toISOString().split('T')[0] }, // Yesterday
     ],
   },
 ];
@@ -37,35 +42,12 @@ const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(amount);
 };
 
-const EditableHostRow: React.FC<{ host: Host; onSave: (id: string, data: Partial<Host>) => void; onCancel: () => void; }> = ({ host, onSave, onCancel }) => {
-    const [name, setName] = useState(host.name);
-    const [accountName, setAccountName] = useState(host.accountName);
-    const [target, setTarget] = useState(host.target.toString());
-
-    const handleSave = () => {
-        onSave(host.id, { name, accountName, target: parseFloat(target) });
-    };
-
-    return (
-        <div className="grid grid-cols-5 gap-4 items-center bg-gray-700 p-2 rounded">
-            <input value={name} onChange={e => setName(e.target.value)} className="col-span-1 bg-gray-600 p-1 rounded" />
-            <input value={accountName} onChange={e => setAccountName(e.target.value)} className="col-span-1 bg-gray-600 p-1 rounded" />
-            <input type="number" value={target} onChange={e => setTarget(e.target.value)} className="col-span-1 bg-gray-600 p-1 rounded" />
-            <div className="col-span-2 flex justify-end gap-2">
-                <button onClick={handleSave} className="bg-green-600 hover:bg-green-700 text-white px-3 py-1 rounded text-sm">Save</button>
-                <button onClick={onCancel} className="bg-gray-500 hover:bg-gray-600 text-white px-3 py-1 rounded text-sm">Cancel</button>
-            </div>
-        </div>
-    );
-};
-
-
 const App: React.FC = () => {
   const [hosts, setHosts] = useState<Host[]>([]);
   const [commissionRules, setCommissionRules] = useState<CommissionRule[]>([]);
   const [view, setView] = useState<'dashboard' | 'admin'>('dashboard');
   const [selectedHostId, setSelectedHostId] = useState<string | null>(null);
-  const [editingHostId, setEditingHostId] = useState<string | null>(null);
+  const [selectedHostIdForAdmin, setSelectedHostIdForAdmin] = useState<string | null>(null);
 
   useEffect(() => {
     try {
@@ -93,35 +75,69 @@ const App: React.FC = () => {
     localStorage.setItem('commissionRules', JSON.stringify(commissionRules));
   }, [commissionRules]);
 
-  const addHost = (name: string, target: number, accountName: string) => {
+  const addHost = (name: string, accountName: string) => {
     const newHost: Host = {
       id: crypto.randomUUID(),
       name,
       accountName,
-      target,
+      monthlyTargets: [],
       salesHistory: [],
     };
     setHosts(prevHosts => [...prevHosts, newHost]);
   };
 
-  const updateHost = (hostId: string, updatedData: Partial<Pick<Host, 'name' | 'target' | 'accountName'>>) => {
-    setHosts(prevHosts =>
+  const updateHostInfo = (hostId: string, updatedData: Partial<Pick<Host, 'name' | 'accountName'>>) => {
+     setHosts(prevHosts =>
       prevHosts.map(host =>
         host.id === hostId ? { ...host, ...updatedData } : host
       )
     );
-    setEditingHostId(null);
-  };
+  }
   
   const deleteHost = (hostId: string) => {
-    if(window.confirm('Are you sure you want to delete this host and all their sales data? This action cannot be undone.')) {
+    if(window.confirm('Are you sure you want to delete this host and all their data? This action cannot be undone.')) {
       setHosts(prevHosts => prevHosts.filter(host => host.id !== hostId));
-      // If we are on the detail page of the deleted host, go back to dashboard
-      if(selectedHostId === hostId) {
-          setSelectedHostId(null);
-          setView('dashboard');
-      }
+      if(selectedHostId === hostId) setSelectedHostId(null);
+      if(selectedHostIdForAdmin === hostId) setSelectedHostIdForAdmin(null);
+      setView('dashboard');
     }
+  };
+
+  const addMonthlyTarget = (hostId: string, targetData: Omit<MonthlyTarget, 'id'>) => {
+      const newTarget: MonthlyTarget = { ...targetData, id: crypto.randomUUID() };
+      setHosts(prevHosts => prevHosts.map(host => {
+          if (host.id === hostId) {
+              // Avoid adding duplicate month/year targets
+              const exists = host.monthlyTargets.some(t => t.year === newTarget.year && t.month === newTarget.month);
+              if (exists) {
+                  alert('A target for this month and year already exists.');
+                  return host;
+              }
+              const updatedTargets = [...host.monthlyTargets, newTarget].sort((a,b) => b.year - a.year || b.month - a.month);
+              return { ...host, monthlyTargets: updatedTargets };
+          }
+          return host;
+      }));
+  };
+
+  const updateMonthlyTarget = (hostId: string, updatedTarget: MonthlyTarget) => {
+      setHosts(prevHosts => prevHosts.map(host => {
+          if (host.id === hostId) {
+              const updatedTargets = host.monthlyTargets.map(t => t.id === updatedTarget.id ? updatedTarget : t).sort((a,b) => b.year - a.year || b.month - a.month);
+              return { ...host, monthlyTargets: updatedTargets };
+          }
+          return host;
+      }));
+  };
+  
+  const deleteMonthlyTarget = (hostId: string, targetId: string) => {
+      setHosts(prevHosts => prevHosts.map(host => {
+          if (host.id === hostId) {
+              const updatedTargets = host.monthlyTargets.filter(t => t.id !== targetId);
+              return { ...host, monthlyTargets: updatedTargets };
+          }
+          return host;
+      }));
   };
 
   const addSalesData = (hostId: string, data: Omit<SalesData, 'id'>) => {
@@ -176,9 +192,8 @@ const App: React.FC = () => {
     return Object.entries(salesByAccount).sort(([, a], [, b]) => b - a);
   }, [hosts]);
 
-  const selectedHost = useMemo(() => {
-    return hosts.find(h => h.id === selectedHostId) || null;
-  }, [selectedHostId, hosts]);
+  const selectedHost = useMemo(() => hosts.find(h => h.id === selectedHostId) || null, [selectedHostId, hosts]);
+  const selectedHostForAdmin = useMemo(() => hosts.find(h => h.id === selectedHostIdForAdmin) || null, [selectedHostIdForAdmin, hosts]);
 
   const renderContent = () => {
     if (selectedHost) {
@@ -186,11 +201,21 @@ const App: React.FC = () => {
             host={selectedHost} 
             commissionRules={commissionRules}
             onBack={() => setSelectedHostId(null)}
-            updateHost={updateHost}
-            deleteHost={deleteHost}
             addSalesData={addSalesData}
             updateSalesData={updateSalesData}
             deleteSalesData={deleteSalesData}
+        />
+    }
+
+    if (selectedHostForAdmin) {
+        return <HostAdminPage 
+            host={selectedHostForAdmin}
+            onBack={() => setSelectedHostIdForAdmin(null)}
+            updateHostInfo={updateHostInfo}
+            deleteHost={deleteHost}
+            addMonthlyTarget={addMonthlyTarget}
+            updateMonthlyTarget={updateMonthlyTarget}
+            deleteMonthlyTarget={deleteMonthlyTarget}
         />
     }
 
@@ -201,26 +226,21 @@ const App: React.FC = () => {
             <div className="mt-8">
                 <h2 className="text-2xl font-bold mb-4 text-indigo-400">Manage Existing Hosts</h2>
                 <div className="space-y-2">
-                    <div className="grid grid-cols-5 gap-4 font-semibold text-gray-400 p-2">
+                    <div className="grid grid-cols-4 gap-4 font-semibold text-gray-400 p-2">
                         <span>Host Name</span>
-                        <span>Account Name</span>
-                        <span>Sales Target</span>
-                        <span className="col-span-2 text-right">Actions</span>
+                        <span className="col-span-2">Account Name</span>
+                        <span className="text-right">Actions</span>
                     </div>
                     {hosts.map(host => (
-                        editingHostId === host.id ? (
-                            <EditableHostRow key={host.id} host={host} onSave={updateHost} onCancel={() => setEditingHostId(null)} />
-                        ) : (
-                            <div key={host.id} className="grid grid-cols-5 gap-4 items-center bg-gray-800 p-2 rounded hover:bg-gray-700/50">
-                                <span className="truncate">{host.name}</span>
-                                <span className="truncate">{host.accountName}</span>
-                                <span>{formatCurrency(host.target)}</span>
-                                <div className="col-span-2 flex justify-end gap-2">
-                                    <button onClick={() => setEditingHostId(host.id)} className="text-gray-400 hover:text-indigo-400 p-1"><EditIcon className="h-5 w-5"/></button>
-                                    <button onClick={() => deleteHost(host.id)} className="text-gray-400 hover:text-red-400 p-1"><TrashIcon className="h-5 w-5"/></button>
-                                </div>
+                        <div key={host.id} className="grid grid-cols-4 gap-4 items-center bg-gray-800 p-3 rounded hover:bg-gray-700/50">
+                            <span className="truncate font-medium">{host.name}</span>
+                            <span className="truncate col-span-2">{host.accountName}</span>
+                            <div className="flex justify-end">
+                                <button onClick={() => setSelectedHostIdForAdmin(host.id)} className="text-sm bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1 rounded">
+                                    Kelola Target & Hadiah
+                                </button>
                             </div>
-                        )
+                        </div>
                     ))}
                 </div>
             </div>
@@ -267,6 +287,11 @@ const App: React.FC = () => {
       </>
     )
   }
+  
+  let subHeaderText = 'Performance Dashboard';
+  if (selectedHost) subHeaderText = `Managing Sales: ${selectedHost.name}`;
+  else if (selectedHostForAdmin) subHeaderText = `Managing Targets: ${selectedHostForAdmin.name}`;
+  else if (view === 'admin') subHeaderText = 'Host & Commission Management';
 
   return (
     <div className="bg-gray-900 text-white min-h-screen p-4 sm:p-6 lg:p-8 font-sans">
@@ -275,11 +300,9 @@ const App: React.FC = () => {
           <div className="flex flex-col sm:flex-row justify-between items-center gap-4">
              <div className="text-center sm:text-left">
                 <h1 className="text-4xl sm:text-5xl font-bold text-indigo-400 tracking-tight">Data Penjualan Host BMS Group</h1>
-                <p className="text-gray-400 mt-3 text-lg">
-                  {selectedHost ? `Managing: ${selectedHost.name}` : view === 'admin' ? 'Host & Commission Management' : 'Performance Dashboard'}
-                </p>
+                <p className="text-gray-400 mt-3 text-lg">{subHeaderText}</p>
              </div>
-             {!selectedHost && (
+             {(!selectedHost && !selectedHostForAdmin) && (
                 <nav className="flex gap-2 p-1 bg-gray-800 rounded-lg">
                     <button onClick={() => setView('dashboard')} className={`px-4 py-2 rounded-md text-sm font-medium transition ${view === 'dashboard' ? 'bg-indigo-600 text-white' : 'text-gray-300 hover:bg-gray-700'}`}>Dashboard</button>
                     <button onClick={() => setView('admin')} className={`px-4 py-2 rounded-md text-sm font-medium transition ${view === 'admin' ? 'bg-indigo-600 text-white' : 'text-gray-300 hover:bg-gray-700'}`}>Admin Host</button>

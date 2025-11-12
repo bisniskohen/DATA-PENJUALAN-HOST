@@ -51,7 +51,7 @@ const SalesForm: React.FC<{
         if (!initialData) { // Clear form only on add, not edit
             setDate(new Date().toISOString().split('T')[0]);
             setSession('Pagi');
-            setStartRevenue('0');
+            setStartRevenue(end.toString()); // Pre-fill start revenue with last end revenue
             setEndRevenue('');
             setDuration('');
         }
@@ -101,28 +101,38 @@ interface HostDetailPageProps {
   host: Host;
   commissionRules: CommissionRule[];
   onBack: () => void;
-  updateHost: (hostId: string, updatedData: Partial<Pick<Host, 'name' | 'target' | 'accountName'>>) => void;
-  deleteHost: (hostId: string) => void;
   addSalesData: (hostId: string, data: Omit<SalesData, 'id'>) => void;
   updateSalesData: (hostId: string, data: SalesData) => void;
   deleteSalesData: (hostId: string, salesDataId: string) => void;
 }
 
-export const HostDetailPage: React.FC<HostDetailPageProps> = ({ host, commissionRules, onBack, updateHost, deleteHost, addSalesData, updateSalesData, deleteSalesData }) => {
+export const HostDetailPage: React.FC<HostDetailPageProps> = ({ host, commissionRules, onBack, addSalesData, updateSalesData, deleteSalesData }) => {
   const [editingSales, setEditingSales] = useState<SalesData | null>(null);
 
-  const { totalOmset, totalCommission } = useMemo(() => {
+  const { monthlyOmset, monthlyCommission, currentTarget } = useMemo(() => {
+    const now = new Date();
+    const currentYear = now.getFullYear();
+    const currentMonth = now.getMonth() + 1;
+    
+    const target = host.monthlyTargets.find(t => t.year === currentYear && t.month === currentMonth) || null;
+
+    const currentMonthSales = host.salesHistory.filter(sale => {
+      const saleDate = new Date(sale.date);
+      return saleDate.getFullYear() === currentYear && saleDate.getMonth() + 1 === currentMonth;
+    });
+
     let omset = 0;
     let commission = 0;
-    host.salesHistory.forEach(sale => {
+    currentMonthSales.forEach(sale => {
       const saleOmset = sale.endRevenue - sale.startRevenue;
       omset += saleOmset;
       commission += calculateCommission(saleOmset, commissionRules);
     });
-    return { totalOmset: omset, totalCommission: commission };
-  }, [host.salesHistory, commissionRules]);
+    
+    return { monthlyOmset: omset, monthlyCommission: commission, currentTarget: target };
+  }, [host.salesHistory, host.monthlyTargets, commissionRules]);
 
-  const progress = host.target > 0 ? (totalOmset / host.target) * 100 : 0;
+  const progress = currentTarget && currentTarget.target > 0 ? (monthlyOmset / currentTarget.target) * 100 : 0;
   
   const handleAddSubmit = (data: Omit<SalesData, 'id'>) => {
     addSalesData(host.id, data);
@@ -144,32 +154,49 @@ export const HostDetailPage: React.FC<HostDetailPageProps> = ({ host, commission
             <div>
             <h3 className="text-3xl font-bold text-white">{host.name}</h3>
             <p className="text-lg text-gray-400">{host.accountName}</p>
-            <p className="text-md text-indigo-400 mt-1">Target: {formatCurrency(host.target)}</p>
             </div>
-            {/* Host Edit/Delete can be re-added here, or kept in the admin panel */}
         </div>
 
         {/* Performance Summary */}
-        <div className="px-4 pb-4">
-            <p className="text-sm text-gray-300 mb-1">Target Progress ({progress.toFixed(1)}%)</p>
-            <div className="w-full bg-gray-700 rounded-full h-2.5">
-            <div className="bg-green-500 h-2.5 rounded-full" style={{ width: `${Math.min(progress, 100)}%` }}></div>
-            </div>
+        <div className="bg-gray-900/50 rounded-lg p-4 mb-6">
+            <h4 className="text-xl font-semibold mb-4 text-indigo-300">Ringkasan Bulan Ini</h4>
+            {currentTarget ? (
+                 <>
+                    <div className="mb-4">
+                        <div className="flex justify-between items-baseline mb-1">
+                            <span className="text-sm text-gray-300">Progress Target ({progress.toFixed(1)}%)</span>
+                            <span className="text-sm font-medium text-indigo-400">Target: {formatCurrency(currentTarget.target)}</span>
+                        </div>
+                        <div className="w-full bg-gray-700 rounded-full h-3">
+                            <div className="bg-green-500 h-3 rounded-full" style={{ width: `${Math.min(progress, 100)}%` }}></div>
+                        </div>
+                    </div>
+                    {currentTarget.prizeDescription && (
+                         <div className="text-center bg-yellow-500/10 border border-yellow-500/30 text-yellow-300 p-3 rounded-lg">
+                            <p className="font-bold text-lg">🎁 Hadiah Bulan Ini 🎁</p>
+                            <p className="text-md">{currentTarget.prizeDescription}</p>
+                        </div>
+                    )}
+                 </>
+            ) : (
+                <p className="text-center text-yellow-400 bg-yellow-900/50 p-3 rounded-lg">Target untuk bulan ini belum diatur. Silakan hubungi admin.</p>
+            )}
+           
             <div className="mt-4 grid grid-cols-2 gap-4 text-center">
                 <div>
-                    <p className="text-sm text-gray-400">Total Omset</p>
-                    <p className="text-lg font-semibold text-green-400">{formatCurrency(totalOmset)}</p>
+                    <p className="text-sm text-gray-400">Total Omset Bulan Ini</p>
+                    <p className="text-xl font-semibold text-green-400">{formatCurrency(monthlyOmset)}</p>
                 </div>
                 <div>
-                    <p className="text-sm text-gray-400">Total Commission</p>
-                    <p className="text-lg font-semibold text-yellow-400">{formatCurrency(totalCommission)}</p>
+                    <p className="text-sm text-gray-400">Total Komisi Bulan Ini</p>
+                    <p className="text-xl font-semibold text-yellow-400">{formatCurrency(monthlyCommission)}</p>
                 </div>
             </div>
         </div>
 
         {/* Sales Management Section */}
         <div className="p-4 border-t border-gray-700">
-            <h4 className="text-xl font-semibold mb-2">Sales History & Entry</h4>
+            <h4 className="text-xl font-semibold mb-2">Riwayat & Entri Penjualan</h4>
             <div className="space-y-2 mb-4 max-h-96 overflow-y-auto pr-2">
                 {host.salesHistory.length > 0 ? host.salesHistory.map(sale => {
                     const omset = sale.endRevenue - sale.startRevenue;
@@ -179,15 +206,15 @@ export const HostDetailPage: React.FC<HostDetailPageProps> = ({ host, commission
                            <div>
                                 <p className="font-semibold">{sale.date} - {sale.session}</p>
                                 <p className="text-sm text-gray-300">Omset: {formatCurrency(omset)}</p>
-                                <p className="text-sm text-yellow-400">Commission: {formatCurrency(commission)}</p>
+                                <p className="text-sm text-yellow-400">Komisi: {formatCurrency(commission)}</p>
                            </div>
                            <div className="flex gap-2">
-                                <button onClick={() => setEditingSales(sale)} className="text-gray-400 hover:text-indigo-400"><EditIcon className="h-5 w-5"/></button>
-                                <button onClick={() => deleteSalesData(host.id, sale.id)} className="text-gray-400 hover:text-red-400"><TrashIcon className="h-5 w-5"/></button>
+                                <button onClick={() => setEditingSales(sale)} className="text-gray-400 hover:text-indigo-400 p-1"><EditIcon className="h-5 w-5"/></button>
+                                <button onClick={() => window.confirm('Are you sure?') && deleteSalesData(host.id, sale.id)} className="text-gray-400 hover:text-red-400 p-1"><TrashIcon className="h-5 w-5"/></button>
                            </div>
                         </div>
                     )
-                }) : <p className="text-sm text-gray-400 text-center py-4">No sales data recorded yet.</p>}
+                }) : <p className="text-sm text-gray-400 text-center py-4">Belum ada data penjualan yang tercatat.</p>}
             </div>
 
             {editingSales ? (
