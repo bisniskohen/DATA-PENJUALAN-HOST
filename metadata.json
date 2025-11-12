@@ -1,0 +1,5 @@
+{
+  "name": "Host Sales Tracker",
+  "description": "A web application to track live host sales data, manage targets, calculate commissions, and visualize performance with graphs.",
+  "requestFramePermissions": []
+}
